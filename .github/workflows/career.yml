@@ -1,0 +1,69 @@
+name: Career videos
+on:
+  workflow_dispatch:
+    inputs:
+      deliver:
+        description: Отправить в Telegram
+        type: boolean
+        default: false
+      source:
+        description: Источник
+        type: choice
+        options: [all, hh, habr, reddit]
+        default: all
+  schedule:
+    - cron: '0 7 * * *'
+permissions:
+  contents: write
+concurrency: career-videos
+jobs:
+  make:
+    if: github.event_name == 'workflow_dispatch' || vars.CAREER_DAILY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      DELIVER: ${{ github.event_name == 'schedule' || inputs.deliver }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core
+      - run: pip install -r requirements.txt
+      - name: Создать видео
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          YANDEX_API_KEY: ${{ secrets.YANDEX_API_KEY }}
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+          REDDIT_USER_AGENT: ${{ vars.REDDIT_USER_AGENT }}
+          SOURCE: ${{ inputs.source || 'all' }}
+        run: |
+          if [ "$DELIVER" = true ]; then
+            python main.py daily --n 2 --source "$SOURCE" --deliver
+          else
+            python main.py daily --n 2 --source "$SOURCE"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: career-videos
+          retention-days: 7
+          path: |
+            out/*/video.mp4
+            out/*/caption.txt
+            out/*/script.json
+      - name: Сохранить историю
+        if: always() && env.DELIVER == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add used.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Обновить историю выпусков"
+            git push
+          fi
+
