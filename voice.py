@@ -14,7 +14,8 @@ def narrate(job: Path, segments: list[tuple[str, str]], target=None) -> list[dic
     """
     script = " ".join(text for text, _ in segments)
     voices = "".join(g for _, g in segments)
-    h = hashlib.md5(f"v5{segments}{target}|{script}|{voices}|{tts.engine()}|{config.MAX_PAUSE}|{config.SPEED}".encode()).hexdigest()
+    profile = (config.YANDEX_VOICES, config.YANDEX_SPEED) if tts.engine() == "yandex" else ""
+    h = hashlib.md5(f"v5{profile}{segments}{target}|{script}|{voices}|{tts.engine()}|{config.MAX_PAUSE}|{config.SPEED}".encode()).hexdigest()
     wfile, audio = job / "words.json", job / "voice.mp3"
     if wfile.exists() and audio.exists():
         cached = json.loads(wfile.read_text(encoding="utf-8"))
