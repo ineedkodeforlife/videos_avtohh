@@ -156,7 +156,7 @@ def candidate(raw,fmt,topics):
 
 
 def query(model,system,data):
-    return _ask(model,[dict(role="system",content=system),
+    return _ask(model,[dict(role="system",content=system + ' Верни ответ строго в формате JSON.'),
                        dict(role="user",content=json.dumps(data,ensure_ascii=False))])
 
 
