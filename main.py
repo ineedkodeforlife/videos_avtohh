@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 import config
+import episode
 import render
 import rewrite
 import sources
@@ -45,7 +46,7 @@ def prepare(args, history, pending):
             history[post["id"]] = None
             write(config.STATE, history)
             continue
-        draft["voice"] = "f" if len(topics) % 2 else "m"
+        draft["voice"] = "f" if draft.get("format") == "dialogue" or len(topics) % 2 else "m"
         draft["source"] = {key: post[key] for key in ("id", "url", "title")}
         job = config.OUT_DIR / post["id"]
         job.mkdir(exist_ok=True)
@@ -62,17 +63,25 @@ def prepare(args, history, pending):
 
 def build(job, draft):
     video = job / "video.mp4"
-    if not video.exists():
+    if not video.exists() or not (job / "locations_v52").exists():
         voice = draft["voice"]
-        words = narrate(job, [(draft["script"], voice)])
+        parts = episode.plan(draft)
+        write(job / "plan.json", parts)
+        words = narrate(job, [(p["text"],p["voice"]) for p in parts], draft.get("target_seconds"))
+        for w in words:
+            w["kind"] = parts[w["turn"]]["kind"]
         if not words:
             raise RuntimeError("Нет таймингов озвучки")
         subtitles.write_ass(words, draft["title"], job / "subs.ass")
+        write(job / "timeline.json", words)
         render.render(job, voice)
+        (job / "locations_v52").touch()
+        (job / "speaker.mov").unlink(missing_ok=True)
     caption = job / "caption.txt"
-    if not caption.exists():
-        lines = [draft["caption"], config.CTA, "#поискработы", draft["source"]["url"]]
+    if not caption.exists() or not (job / "caption_v5").exists():
+        lines = [draft["caption"], episode.plan(draft)[-1]["text"].replace("Эйч-эйч", "HH") if config.CTA.startswith("Другие разборы") else "HH Автоотклик — " + config.CTA, "#поискработы", draft["source"]["url"]]
         caption.write_text("\n\n".join(filter(None, lines)), encoding="utf-8")
+        (job / "caption_v5").touch()
     print(video)
 
 

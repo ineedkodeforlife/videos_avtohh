@@ -11,8 +11,7 @@ import numpy as np
 
 import background
 import config
-import music
-import pixabay
+import talking
 
 VIDEO_EXT = {".mp4", ".mov", ".mkv", ".webm"}
 SR = 44100   # частота, в которой склеивается озвучка и пишутся щелчки
@@ -115,6 +114,7 @@ def stock_background(job: Path, dur: float, cuts: list[float] | None = None) -> 
                 lengths.append(length)
         if not cuts:
             lengths = [float(config.STOCK_CLIP_SECONDS)] * (int(dur // config.STOCK_CLIP_SECONDS) + 1)
+        import pixabay
         clips = pixabay.clips(lengths)
         if not clips:
             return None
@@ -135,13 +135,25 @@ def stock_background(job: Path, dur: float, cuts: list[float] | None = None) -> 
 
 def render(job: Path, voice: str) -> Path:
     dur = min(duration(job / "voice.mp3") + TAIL, config.MAX_SECONDS)
-    offset = "iw/2" if voice == "f" else "0"
-    video = ["-i", "voice.mp3", "-i", str(config.ROOT / "hosts.webp")]
+    speaker = talking.animate(_ffmpeg(), job, voice, dur)
+    video = ["-i", "voice.mp3", "-i", str(speaker.resolve())]
     graph = (f"[0:v]scale={config.W}:{config.H}:force_original_aspect_ratio=increase,"
              f"crop={config.W}:{config.H},fps={config.FPS},setsar=1,eq=brightness=-0.16[bg];"
-             f"[2:v]format=rgba,crop=iw/2:ih:{offset}:0,scale=620:620[host];"
-             "[bg][host]overlay=(W-w)/2:450,subtitles=subs.ass[v]")
+             "[bg][2:v]overlay=x=0:y='370',subtitles=subs.ass[v]")
+    from locations import scene
+    plate, offset = scene(job,config.ROOT)
+    office = plate is not None
+    if office:
+        import json
+        timeline = job / "timeline.json"
+        dual = timeline.exists() and len({w["voice"] for w in json.loads(timeline.read_text(encoding="utf8"))}) > 1
+        y = 330 if dual else 284
+        graph = (f"[0:v]scale=1080:1920,crop=1080:{1920-offset}:0:{offset},pad=1080:1920:0:0:color=black,fillborders=bottom={offset}:mode=smear,setsar=1,eq=brightness=-0.045[bg];"
+                 f"[2:v]crop=iw:{958-y}:0:0[hosts];"
+                 f"[bg][hosts]overlay=0:{y},subtitles=subs.ass[v]")
     mix = ["[1:a]volume=1[a0]"]
+    if config.MUSIC_VOLUME:
+        import music
     track = music.pick() if config.MUSIC_VOLUME else None
     if track:
         m_dur = duration(track)
@@ -149,16 +161,21 @@ def render(job: Path, voice: str) -> Path:
                   else ["-stream_loop", "-1"]) + ["-i", str(track.resolve())]
         # треки записаны с разной громкостью — сначала выравниваем, потом приглушаем под голос
         mix.append(f"[3:a]loudnorm=I=-16:TP=-2:LRA=11,volume={config.MUSIC_VOLUME}[a{len(mix)}]")
+    if (job / "effects.wav").exists():
+        video += ["-i","effects.wav"]
+        mix.append(f"[{4 if track else 3}:a]volume=1[a{len(mix)}]")
     graph += (";" + ";".join(mix) + ";" + "".join(f"[a{i}]" for i in range(len(mix)))
-              + f"amix=inputs={len(mix)}:normalize=0:duration=first[a]")
+              + f"amix=inputs={len(mix)}:normalize=0:duration=first,alimiter=limit=0.95:level=0:latency=1[a]")
     video += ["-filter_complex", graph, "-map", "[v]", "-map", "[a]"]
 
     cmd = [_ffmpeg(), "-y", "-loglevel", "error"]
-    bgs = [p for p in config.BACKGROUNDS_DIR.iterdir() if p.suffix.lower() in VIDEO_EXT]
+    bgs = [p for p in config.BACKGROUNDS_DIR.glob('*') if p.suffix.lower() in VIDEO_EXT]
     style = None
     # свои видео из backgrounds/ → клипы с Pixabay → нарисованный фон
-    bg = random.choice(bgs) if bgs else stock_background(job, dur)
-    if bg:
+    bg = None if office else (random.choice(bgs) if bgs else stock_background(job, dur))
+    if office:
+        cmd += ["-loop","1","-framerate",str(config.FPS),"-i",str(plate)]
+    elif bg:
         bg_dur = duration(bg)
         if bg_dur < dur:
             cmd += ["-stream_loop", "-1", "-i", str(bg.resolve())]
