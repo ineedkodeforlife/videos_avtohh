@@ -36,7 +36,7 @@ def prepare(args, history, pending):
     topics = [topic for topic in history.values() if topic]
     topics.extend(read(job / "script.json")["topic"] for job in pending)
     needed = args.n
-    for post in itertools.islice(posts, max(16, args.n)):
+    for post in itertools.islice(rewrite.ranked(itertools.islice(posts, 60), topics), max(16, args.n)):
         try:
             draft = rewrite.adapt(post, topics)
         except ValueError as error:

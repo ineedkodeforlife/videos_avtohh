@@ -10,16 +10,20 @@ class StudioTest(unittest.TestCase):
                    bad="Готовил отчёты.",good="Собрал отчёт по продажам.",
                    feedback="Для кого ты готовил отчёт?",
                    tip="Укажи одну задачу и объясни, кто использовал результат и зачем.")
-        with patch.object(rewrite,"_ask",side_effect=[raw,review]):
-            draft = rewrite.adapt({},["другая тема"]*index)
-        draft['voice']='m'
+        raw["hook"]=raw.pop("hooks")[0]
+        post=dict(title=["Моя история","Собеседование","Резюме"][index])
+        alt=dict(raw,hook="Как показать свой опыт в резюме?")
+        with patch.object(rewrite,"_ask",side_effect=[dict(variants=[raw,alt]),review]):
+            draft = rewrite.adapt(post,[])
+        if draft:
+            draft['voice']='m'
         return draft
 
     def test_formats(self):
         for i,fmt in enumerate(['quick','dialogue','example']):
-            d = self.draft(i,{"index":3})
+            d = self.draft(i,{"index":1,"bridge":"resume"})
             self.assertEqual(d['format'],fmt)
-            self.assertEqual(d['selected'],3)
+            self.assertEqual(d['selected'],1)
             parts = episode.plan(d)
             self.assertEqual([p['kind'] for p in parts].count('cta'),1)
             self.assertIn("резюме",parts[-1]['text'])
@@ -33,8 +37,36 @@ class StudioTest(unittest.TestCase):
             if i:
                 self.assertLess(cards.index("bad"),cards.index("good"))
 
-    def test_limit(self):
-        self.assertEqual(self.draft(0)["selection"],"length")
+    def test_editor(self):
+        self.assertIsNone(self.draft(0,{"skip":True}))
+        with self.assertRaises(ValueError):
+            self.draft(0,{"index":3,"bridge":"time"})
+        with patch.object(rewrite,"_exhausted",set()),patch.object(rewrite.config,"LLM_MODELS",["one"]):
+            with self.assertRaises(rewrite.LimitError):
+                self.draft(0)
+
+    def test_technical(self):
+        with patch.object(rewrite,"_ask") as ask:
+            self.assertIsNone(rewrite.adapt(dict(title="Объясни поведение горутин на собеседовании"),[]))
+            ask.assert_not_called()
+        for phrase in ["wg.Wait()", "HR", "СУБД", "горутин", "100"]:
+            raw=dict(title="Поиск",topic="Поиск",caption="Совет",hook="Как начать поиск работы?",
+                     tip="Проверь своё резюме и укажи в нём "+phrase)
+            self.assertIsNone(rewrite.candidate(raw,"quick",[]))
+
+    def test_topic(self):
+        topics=[]
+        pool=rewrite.ranked([dict(title=x) for x in ["Оклад","Резюме","Собеседование"]],topics)
+        for title in ["Собеседование","Резюме","Оклад"]:
+            self.assertEqual(next(pool)["title"],title)
+            topics.append(title)
+
+    def test_card(self):
+        def labels(line):
+            words=[dict(text=t,start=i+5,end=i+6,kind="tip") for i,t in enumerate(line.split())]
+            return [c[3][0] for c in montage.cues(words)]
+        self.assertEqual(labels("отправляют данные через канал"),[])
+        self.assertEqual(labels("отправь резюме на почту"),["Резюме"])
 
     def test_previous_script(self):
         old = dict(script="Проверь отклики.",title="Поиск",topic="Вакансии",voice="f")
