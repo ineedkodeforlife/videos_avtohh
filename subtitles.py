@@ -2,6 +2,7 @@
 from pathlib import Path
 
 import config
+import montage
 
 
 def _ts(t: float) -> str:
@@ -18,7 +19,7 @@ def chunk_words(words: list[dict]) -> list[list[dict]]:
     chunks, cur = [], []
     for w in words:
         joined = " ".join(x["text"] for x in cur + [w])
-        if cur and (len(cur) >= config.WORDS_PER_CHUNK
+        if cur and (cur[-1].get("turn") != w.get("turn") or len(cur) >= config.WORDS_PER_CHUNK
                     or len(joined) > config.MAX_CHUNK_CHARS
                     or cur[-1]["text"][-1] in ".!?…"):
             chunks.append(cur)
@@ -28,7 +29,7 @@ def chunk_words(words: list[dict]) -> list[list[dict]]:
         chunks.append(cur)
     # тянем фразу до следующей, чтобы не мигала в коротких паузах
     for a, b in zip(chunks, chunks[1:]):
-        if b[0]["start"] - a[-1]["end"] < 0.5:
+        if b[0].get("turn") == a[-1].get("turn") and b[0]["start"] - a[-1]["end"] < 0.5:
             a[-1]["end"] = b[0]["start"]
     return chunks
 
@@ -43,7 +44,7 @@ def _line_break(texts: list[str]) -> int:
 
 def _events(chunk: list[dict]) -> list[str]:
     """По событию на каждое слово: фраза целиком, текущее слово выделено цветом."""
-    texts = [_clean(w["text"]).upper() for w in chunk]
+    texts = [_clean(w["text"]).upper().replace("ЭЙЧ-ЭЙЧ", "HH") for w in chunk]
     brk = _line_break(texts)
     pop = r"{\fscx80\fscy80\t(0,100,\fscx100\fscy100)}"
     out = []
@@ -76,7 +77,10 @@ Style: Title,{f},60,&H00141414,&H000000FF,&H00FFFFFF,&H00FFFFFF,-1,0,0,0,100,100
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
-    lines = [f"Dialogue: 1,{_ts(0)},{_ts(config.TITLE_SECONDS)},Title,,0,0,0,,{_clean(title)}"]
+    title_end = min([config.TITLE_SECONDS]+[w["start"] for w in words if w.get("kind") in ("bad","cta")])
+    lines = [f"Dialogue: 1,{_ts(0)},{_ts(title_end)},Title,,0,0,0,,{_clean(title)}"]
+    montage.effects(words,path.with_name("effects.wav"))
     for chunk in chunk_words(words):
         lines += _events(chunk)
+    lines += montage.events(words, _ts)
     path.write_text(header + "\n".join(lines) + "\n", encoding="utf-8")
