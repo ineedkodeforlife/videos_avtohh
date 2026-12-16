@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 import config
+import duo
 import episode
 import render
 import rewrite
@@ -31,18 +32,20 @@ def prepare(args, history, pending):
         for post in itertools.islice(posts, args.n):
             print(post["title"], post["url"])
         return
-    if not config.GROQ_API_KEY:
-        raise RuntimeError("Укажи GROQ_API_KEY")
+    if not any(config.api_key(m) for m in config.LLM_MODELS):
+        raise RuntimeError("Укажи NVIDIA_API_KEY" if config.nvidia(config.LLM_MODELS[0]) else "Укажи GROQ_API_KEY")
     topics = [topic for topic in history.values() if topic]
     topics.extend(read(job / "script.json")["topic"] for job in pending)
     needed = args.n
     for post in itertools.islice(rewrite.ranked(itertools.islice(posts, 60), topics), max(16, args.n)):
         try:
-            draft = rewrite.adapt(post, topics)
+            draft = duo.adapt(post, topics) if config.VIDEO_MODEL == "duo" else rewrite.adapt(post, topics)
         except ValueError as error:
             print(error)
             continue
         if not draft:
+            if post["id"].startswith("bank-"):
+                continue
             history[post["id"]] = None
             write(config.STATE, history)
             continue
@@ -88,7 +91,7 @@ def build(job, draft):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=["sources", "scripts", "render", "send", "daily"])
-    parser.add_argument("--source", choices=["all", "hh", "habr", "reddit"], default="all")
+    parser.add_argument("--source", choices=["bank", "all", "hh", "habr", "reddit"], default="bank")
     parser.add_argument("--n", type=int, default=2)
     parser.add_argument("--deliver", action="store_true", help="Отправить видео после daily")
     args = parser.parse_args()

@@ -1,4 +1,5 @@
 """Открытые ленты и редакционные заметки по справке hh.ru."""
+import hashlib
 import html
 import re
 import xml.etree.ElementTree as ET
@@ -61,6 +62,10 @@ def feed(name):
 
 
 def candidates(source, known):
+    if source in ("bank", "all"):
+        yield from bank(known)
+        if source == "bank":
+            return
     names = ("hh", "habr", "reddit") if source == "all" else (source,)
     feeds = [feed(name) for name in names]
     seen = set(known)
@@ -72,3 +77,13 @@ def candidates(source, known):
             elif item["id"] not in seen:
                 seen.add(item["id"])
                 yield item
+
+
+def bank(known):
+    rows = (config.ROOT / "topics.txt").read_text(encoding="utf-8-sig").splitlines()
+    for column in zip(*(line.split("|")[1:] for line in rows), strict=True):
+        for row, title in zip(rows, column):
+            uid = "bank-" + hashlib.sha256(title.encode()).hexdigest()[:16]
+            if uid not in known:
+                yield dict(id=uid, title=title, category=row.split("|")[0], url="",
+                           text="Редакционная тема. Покажи условный пример, без вымышленных фактов.")

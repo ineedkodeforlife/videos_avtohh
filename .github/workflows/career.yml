@@ -9,8 +9,8 @@ on:
       source:
         description: Источник
         type: choice
-        options: [all, hh, habr, reddit]
-        default: all
+        options: [bank, all, hh, habr, reddit]
+        default: bank
   schedule:
     - cron: '0 7 * * *'
 permissions:
@@ -34,13 +34,15 @@ jobs:
       - run: pip install -r requirements.txt
       - name: Создать видео
         env:
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+          VIDEO_MODEL: ${{ vars.VIDEO_MODEL || 'duo' }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           YANDEX_API_KEY: ${{ secrets.YANDEX_API_KEY }}
           PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
           REDDIT_USER_AGENT: ${{ vars.REDDIT_USER_AGENT }}
-          SOURCE: ${{ inputs.source || 'all' }}
+          SOURCE: ${{ inputs.source || 'bank' }}
         run: |
           if [ "$DELIVER" = true ]; then
             python main.py daily --n 2 --source "$SOURCE" --deliver

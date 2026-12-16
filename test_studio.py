@@ -1,4 +1,5 @@
 import unittest
+import config, sources, compare
 from unittest.mock import patch
 import rewrite, episode, montage, subtitles
 
@@ -67,6 +68,50 @@ class StudioTest(unittest.TestCase):
             return [c[3][0] for c in montage.cues(words)]
         self.assertEqual(labels("отправляют данные через канал"),[])
         self.assertEqual(labels("отправь резюме на почту"),["Резюме"])
+
+    def test_bank(self):
+        rows = list(sources.candidates("bank", set()))
+        self.assertEqual(len(rows), 200)
+        self.assertEqual(len({p["title"] for p in rows}), 200)
+        self.assertEqual(len({p["id"] for p in rows}), 200)
+        self.assertEqual([rewrite.category(p) for p in rows], rewrite.ROTATION * 10)
+        self.assertEqual(list(sources.bank({rows[0]["id"]})), rows[1:])
+        self.assertIsNone(rewrite.category(dict(title="Три задачи с технического собеседования по теме обработки данных")))
+
+    def test_compare(self):
+        post = next(sources.bank(set()))
+        with patch.object(config, "api_key", return_value="test"), patch.object(
+                rewrite, "adapt", side_effect=[None, ValueError()] + [None] * (len(config.MODELS)-2)) as adapt:
+            rows = list(compare.compare([post]))
+        self.assertEqual(len(rows), len(config.MODELS))
+        for call, model in zip(adapt.call_args_list, config.MODELS.values()):
+            self.assertEqual(call.args, (post, []))
+            self.assertEqual(call.kwargs["models"], [model])
+
+    def test_speaker(self):
+        raw = dict(title="Собеседование", topic="Встреча", caption="Вопросы",
+                   hook="Рекрутер: «Когда вы готовы выйти?»", bad="Кандидат: Скоро.",
+                   feedback="Что значит скоро?", good="Через две недели.", tip="Назовите срок.")
+        draft = rewrite.candidate(raw, "dialogue", [])
+        self.assertEqual(draft["parts"][0]["text"], "Когда вы готовы выйти?")
+        self.assertNotIn("Кандидат",draft["script"])
+        raw["feedback"] = "«Что значит скоро?»."
+        self.assertEqual(rewrite.candidate(raw,"dialogue",[])["parts"][2]["text"],"Что значит скоро?")
+        raw["good"] = "Потому что…"
+        self.assertIsNone(rewrite.candidate(raw,"dialogue",[]))
+
+    def test_api(self):
+        with patch.object(rewrite.requests, "post") as send, patch.object(config, "api_key", return_value="test"):
+            send.return_value.status_code = 200
+            send.return_value.json.return_value = {"choices":[{"message":{"content":'{"skip":true}'}}]}
+            for name, model in config.MODELS.items():
+                self.assertTrue(rewrite.query(model, "Тест", {})["skip"])
+                body = send.call_args.kwargs["json"]
+                if name=="nemotron":
+                    self.assertEqual(body["reasoning_effort"], "none")
+                    self.assertNotIn("chat_template_kwargs", body)
+                self.assertIn("JSON",body["messages"][0]["content"])
+                self.assertIn("api.groq.com" if name=="groq" else "integrate.api.nvidia.com", send.call_args.args[0])
 
     def test_previous_script(self):
         old = dict(script="Проверь отклики.",title="Поиск",topic="Вакансии",voice="f")

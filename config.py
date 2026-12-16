@@ -31,7 +31,27 @@ CACHE_HOURS = 6
 # qwen на живых постах переводит заметно чище gpt-oss: без опечаток и выдуманных деталей, числа пишет словами
 LLM_MODEL = os.getenv("LLM_MODEL", "openai/gpt-oss-120b")
 # у каждой модели свой дневной лимит токенов: кончился у первой — берём следующую
-LLM_MODELS = list(dict.fromkeys([LLM_MODEL, "openai/gpt-oss-120b", "openai/gpt-oss-20b"]))
+NVIDIA_API_KEY = _key("NVIDIA_API_KEY")
+MODELS = {
+    "groq": LLM_MODEL,
+    "nemotron": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+    "glm": os.getenv("GLM_MODEL", "z-ai/glm-5.3-flash"),
+    "minimax": os.getenv("MINIMAX_MODEL", "minimaxai/minimax-m3.1-flash"),
+}
+VIDEO_MODEL = os.getenv("VIDEO_MODEL") or "duo"
+LLM_MODELS = [MODELS["nemotron"], MODELS["groq"]] if VIDEO_MODEL == "duo" else [MODELS[VIDEO_MODEL]]
+if VIDEO_MODEL == "groq" and LLM_MODEL != "openai/gpt-oss-20b":
+    LLM_MODELS.append("openai/gpt-oss-20b")
+
+
+def nvidia(model):
+    return model.startswith(("z-ai/", "minimaxai/", "nvidia/"))
+
+
+def api_key(model):
+    return NVIDIA_API_KEY if nvidia(model) else GROQ_API_KEY
+
+
 LLM_TEMPERATURE = 0.4       # выше — живее язык, но больше опечаток и выдумок
 LLM_REASONING = "low"       # сколько модель gpt-oss «думает» перед ответом: low / medium / high
 MIN_LLM_SCORE = 8           # обсуждения, которые сама модель оценила ниже, не берём
