@@ -1,6 +1,7 @@
 """Timed vector illustrations, rendered by libass at video resolution."""
 import re
 import config
+from episode import BOT_HANDLE
 
 # keyword stems, headline, vector illustration in a 100x100 view box
 ART = [
@@ -55,7 +56,10 @@ def events(words,ts):
             label,sub = "Удачный пример","ТАК ПОНЯТНЕЕ"
             icon = "m 4 52 l 17 39 39 61 82 13 96 25 40 85"
         elif kind=="cta":
-            label,icon,sub = "HH Автоотклик",ART[5][2],"Бот  •  ссылка в профиле"
+            add(160,200,"352018",BOX)
+            add(206,221,"FFFFFF","Сервис автооткликов в Telegram-боте",32)
+            add(206,278,accent,BOT_HANDLE,53)
+            continue
         else:
             label,icon = art
             sub = "ПОИСК РАБОТЫ"

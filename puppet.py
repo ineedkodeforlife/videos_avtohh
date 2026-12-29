@@ -6,6 +6,7 @@ import math, subprocess, re
 import numpy as np
 from PIL import Image,ImageDraw,ImageFont
 import config
+from episode import BOT_HANDLE
 from render import _ffmpeg
 
 ROOT=Path(__file__).resolve().parent
@@ -145,7 +146,7 @@ def render(job,draft,words):
             z=1+.036*min(beat,3)+.04*math.exp(-beat*8)
             if w["kind"] in ("reaction","punchline"):
                 z+=.14
-            if later and t>length-.74:
+            if later and t>words[-1]['end']:
                 g,n,k,z="f",2,0,1.22
             edge=360/z
             face=pose(g,n,k).resize((720,720),Image.Resampling.BICUBIC,
@@ -153,12 +154,12 @@ def render(job,draft,words):
             im=bg.copy()
             im.paste(face,(0,260))
             d=ImageDraw.Draw(im)
-            if (not later or t<length-.74) and (t<=group[-1]['end']+.25 or group is groups[-1]):
+            if w['kind']=='cta':
+                typeset(d,'Сервис автооткликов в Telegram-боте',1015,28,575,1,PAPER)
+                typeset(d,BOT_HANDLE,1068,46,564,1,GOLD)
+            elif t<=group[-1]['end']+.25 or group is groups[-1]:
                 typeset(d,' '.join(x['text'] for x in group).upper(),1050,43,595,2,
                         GOLD if g=='m' else PAPER)
-            if t>length-2.3 or w['kind']=='cta':
-                d.rounded_rectangle((102,878,593,940),radius=29,fill='#1d1829')
-                typeset(d,'Автоотклик  •  ссылка в профиле',907,24,455,1,PAPER)
             proc.stdin.write(im.tobytes())
     finally:
         proc.stdin.close()

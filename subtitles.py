@@ -80,7 +80,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     title_end = min([config.TITLE_SECONDS]+[w["start"] for w in words if w.get("kind") in ("bad","cta")])
     lines = [f"Dialogue: 1,{_ts(0)},{_ts(title_end)},Title,,0,0,0,,{_clean(title)}"]
     montage.effects(words,path.with_name("effects.wav"))
-    for chunk in chunk_words(words):
+    for chunk in chunk_words([w for w in words if w.get("kind") != "cta"]):
         lines += _events(chunk)
     lines += montage.events(words, _ts)
     path.write_text(header + "\n".join(lines) + "\n", encoding="utf-8")

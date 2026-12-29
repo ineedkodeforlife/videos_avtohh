@@ -76,7 +76,7 @@ def build(job, draft):
     video = job / "video.mp4"
     cartoon = config.SHOW_STYLE != "classic" or draft.get("format")=="sketch"
     stamp = job / "visual_style"
-    style = "puppet_v2" if cartoon else "classic"
+    style = "puppet_v4" if cartoon else "classic_v4"
     if not video.exists() or not stamp.exists() or stamp.read_text()!=style:
         voice = draft["voice"]
         parts = episode.plan(draft)
@@ -97,10 +97,7 @@ def build(job, draft):
         stamp.write_text(style)
         (job / "speaker.mov").unlink(missing_ok=True)
     caption = job / "caption.txt"
-    if not caption.exists() or not (job / "caption_v5").exists():
-        lines = [draft["caption"], "Автоотклик — ссылка в профиле." if draft.get("format")=="sketch" else episode.plan(draft)[-1]["text"].replace("Эйч-эйч", "HH") if config.CTA.startswith("Другие разборы") else "HH Автоотклик — " + config.CTA, "#поискработы", draft["source"]["url"]]
-        caption.write_text("\n\n".join(filter(None, lines)), encoding="utf-8")
-        (job / "caption_v5").touch()
+    caption.write_text(episode.caption(draft), encoding="utf-8")
     print(video)
 
 
@@ -130,7 +127,7 @@ def main():
         if args.command != "send":
             build(job, draft)
         if deliver and (job / "video.mp4").exists():
-            caption = (job / "caption.txt").read_text(encoding="utf-8")
+            caption = episode.caption(draft)
             try:
                 telegram.send_video(job / "video.mp4", caption)
             except Exception as error:

@@ -3,6 +3,11 @@ from unittest.mock import patch
 import duo, episode, puppet, rewrite
 
 class Show(unittest.TestCase):
+    def test_caption(self):
+        for bad in ("Ссылка в описании", "Ссылка в профиле", "Я"*100, "😀"*50):
+            self.assertEqual(episode.caption(dict(caption=bad,title="Когда ждать ответ?")), "Когда ждать ответ? #поискработы")
+        self.assertEqual(episode.caption(dict(caption="Попроси срок.")), "Попроси срок. #поискработы")
+
     def test_skit(self):
         raw=dict(title="Когда ждёшь ответ",topic="Интервью",caption="Попроси срок",
                  hook="Вы сейчас проходите другие собеседования?",reply="Да, общаюсь с двумя компаниями.",
@@ -18,8 +23,8 @@ class Show(unittest.TestCase):
             draft=duo.adapt(dict(title="Собеседование"),[],sketch=True)
         self.assertNotIn(raw["later"],draft["script"])
         parts=episode.plan(dict(draft,voice="f"))
-        self.assertEqual([p["voice"] for p in parts],list("fmffmfm"))
-        self.assertNotIn("Автоотклик",str(parts))
+        self.assertEqual([p["voice"] for p in parts],list("fmffmfmm"))
+        self.assertEqual(parts[-1]["text"],episode.CTA)
         self.assertIsNone(rewrite.candidate(dict(raw,later="A"*50),"sketch",[]))
 
         self.assertIsNone(rewrite.candidate(dict(raw,punchline="Какую пятницу?"),"sketch",[]))
