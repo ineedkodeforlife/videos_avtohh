@@ -37,18 +37,26 @@ def prepare(args, history, pending):
     topics = [topic for topic in history.values() if topic]
     topics.extend(read(job / "script.json")["topic"] for job in pending)
     needed = args.n
+    misses = 0
     for post in itertools.islice(rewrite.ranked(itertools.islice(posts, 60), topics), max(16, args.n)):
         try:
-            draft = duo.adapt(post, topics) if config.VIDEO_MODEL == "duo" else rewrite.adapt(post, topics)
+            sketch = config.SHOW_STYLE == "sketch" or (config.SHOW_STYLE=="mixed"
+                      and (args.n-needed)%2==0 and misses<3)
+            if config.VIDEO_MODEL == "duo":
+                draft = duo.adapt(post, topics, sketch=sketch)
+            else:
+                draft = rewrite.adapt(post, topics)
         except ValueError as error:
             print(error)
             continue
         if not draft:
+            misses += 1
             if post["id"].startswith("bank-"):
                 continue
             history[post["id"]] = None
             write(config.STATE, history)
             continue
+        misses = 0
         draft["voice"] = "f" if draft.get("format") == "dialogue" or len(topics) % 2 else "m"
         draft["source"] = {key: post[key] for key in ("id", "url", "title")}
         job = config.OUT_DIR / post["id"]
@@ -66,7 +74,10 @@ def prepare(args, history, pending):
 
 def build(job, draft):
     video = job / "video.mp4"
-    if not video.exists() or not (job / "locations_v52").exists():
+    cartoon = config.SHOW_STYLE != "classic" or draft.get("format")=="sketch"
+    stamp = job / "visual_style"
+    style = "puppet_v2" if cartoon else "classic"
+    if not video.exists() or not stamp.exists() or stamp.read_text()!=style:
         voice = draft["voice"]
         parts = episode.plan(draft)
         write(job / "plan.json", parts)
@@ -75,14 +86,19 @@ def build(job, draft):
             w["kind"] = parts[w["turn"]]["kind"]
         if not words:
             raise RuntimeError("Нет таймингов озвучки")
-        subtitles.write_ass(words, draft["title"], job / "subs.ass")
+
         write(job / "timeline.json", words)
-        render.render(job, voice)
-        (job / "locations_v52").touch()
+        if cartoon:
+            import puppet
+            puppet.render(job,draft,words)
+        else:
+            subtitles.write_ass(words, draft["title"], job / "subs.ass")
+            render.render(job, voice)
+        stamp.write_text(style)
         (job / "speaker.mov").unlink(missing_ok=True)
     caption = job / "caption.txt"
     if not caption.exists() or not (job / "caption_v5").exists():
-        lines = [draft["caption"], episode.plan(draft)[-1]["text"].replace("Эйч-эйч", "HH") if config.CTA.startswith("Другие разборы") else "HH Автоотклик — " + config.CTA, "#поискработы", draft["source"]["url"]]
+        lines = [draft["caption"], "Автоотклик — ссылка в профиле." if draft.get("format")=="sketch" else episode.plan(draft)[-1]["text"].replace("Эйч-эйч", "HH") if config.CTA.startswith("Другие разборы") else "HH Автоотклик — " + config.CTA, "#поискработы", draft["source"]["url"]]
         caption.write_text("\n\n".join(filter(None, lines)), encoding="utf-8")
         (job / "caption_v5").touch()
     print(video)

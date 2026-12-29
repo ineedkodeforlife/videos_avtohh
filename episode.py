@@ -15,6 +15,8 @@ def plan(draft):
         cta = 'Сэкономить время на откликах поможет бот «Эйч-эйч Автоотклик».'
     cta += ' Ссылка в профиле.'
     parts = draft.get('parts') or [dict(kind='tip',text=draft['script'])]
+    if draft.get('format')=='sketch':
+        return [dict(p,voice='f' if p['kind'] in ('hook','promise','returning','reaction') else 'm') for p in parts]
     result = []
     for part in parts+[dict(kind='cta',text=cta)]:
         voice = draft['voice']

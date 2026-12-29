@@ -128,3 +128,7 @@ OUT_DIR = ROOT / "out"
 STATE = ROOT / "used.json"
 CTA = os.getenv("PROFILE_CTA", "Другие разборы и бот для откликов — в профиле.")
 
+# mixed = one sketch followed by one practical episode. classic keeps previous graphics.
+SHOW_STYLE = os.getenv("SHOW_STYLE") or "mixed"
+if SHOW_STYLE not in ("mixed", "sketch", "tips", "classic"):
+    raise ValueError("SHOW_STYLE: mixed, sketch, tips, classic")

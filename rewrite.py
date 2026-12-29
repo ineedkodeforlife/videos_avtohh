@@ -79,8 +79,8 @@ TECH = re.compile(r"техническ\w* собесед|обработк\w* д�
                   r"\b(?:golang|sql|leetcode|kubernetes|python|javascript|threading|mutex)\b|"
                   r"system design|coding (?:test|challenge)|разбор кода|синхронизаци[яи] поток",re.I)
 UNSPOKEN = re.compile(r"[a-zA-Z0-9_=+{}<>/\\@#`&|*%\[\]();:]|\b[А-ЯЁ]{2,}\b|\w\.\w|(?:\b[а-я]\.){2,}",re.U)
-RANGES = {"quick": (12,22), "example": (20,32), "dialogue": (25,40)}
-KEYS = {"quick":["hook","tip"],"example":["hook","bad","good","tip"],
+RANGES = {"sketch": (16,26), "quick": (12,22), "example": (20,32), "dialogue": (25,40)}
+KEYS = {"sketch":["hook","reply","promise","later","returning","mirror","reaction","punchline"], "quick":["hook","tip"],"example":["hook","bad","good","tip"],
         "dialogue":["hook","bad","feedback","good","tip"]}
 
 
@@ -141,6 +141,13 @@ topic (краткая тема), caption (до 280 знаков) и поля в�
 Проверь падежи. Правильно «вас не позвали». Пример должен звучать как готовая фраза.
 Без латиницы, кода, терминов и аббревиатур в речи и заголовке. Технические детали опускай."""
 SPEC = {
+ "sketch": """Семь коротких озвученных реплик и одна временная отбивка.
+hook — Лера задаёт вопрос на собеседовании. reply — Илья отвечает и просит конкретики.
+promise — Лера обещает что-то или ставит условие. later — только короткая надпись о прошедшем
+времени, например «Месяц спустя». returning — Лера после паузы просит услугу или решение.
+mirror — Илья возвращает ей ключевую формулировку из promise. reaction — короткий вопрос Леры.
+punchline — конкретная ироничная реплика Ильи, замыкающая историю, не вопрос.
+Девять слов максимум на реплику. Без цифр, латиницы, многоточий, ремарок и имён ролей.""",
  "quick":"hook, tip. До тридцати слов. В tip конкретное действие и пример.",
  "example":"hook, bad, good, tip. До пятидесяти слов. Два варианта одной фразы, затем объясни разницу.",
  "dialogue":"hook — конкретный вопрос рекрутера, bad — слабый ответ кандидата, feedback — уточнение рекрутера, good — улучшенный ответ кандидата, tip — вывод рекрутера. До семидесяти слов."
@@ -184,16 +191,28 @@ def candidate(raw,fmt,topics):
         if not line:
             return
         parts.append(dict(kind=k,text=line))
+    extra = {}
+    if fmt == "sketch":
+        later = parts.pop(3)["text"]
+        if len(later)>32 or UNSPOKEN.search(later) or TECH.search(later):
+            return
+        if "?" in parts[-1]["text"]:
+            return
+        if not any(w in later.lower() for w in ("через","спустя","позже","завтра","следующ","день","утро","вечер","после")):
+            return
+        if any(len(part["text"].split())>16 for part in parts):
+            return
+        extra["later"] = later
     script = " ".join(p["text"] for p in parts)
     visible = data["title"]+" "+script
     if re.search(r"\bвам не позвали\b|слишком общо\.", visible+" "+data["caption"],re.I):
         return
     if TECH.search(visible) or UNSPOKEN.search(visible) or "автоотклик" in visible.lower():
         return
-    if len({p["text"].casefold() for p in parts})!=len(parts):
+    if len({p["text"].casefold() for p in parts}) < len(parts) - int(fmt=="sketch" and parts[2]["text"].casefold()==parts[4]["text"].casefold()):
         return
-    if 9 <= len(script.split()) <= {"quick":38,"example":65,"dialogue":85}[fmt]:
-        return dict(data,format=fmt,target_seconds=RANGES[fmt],parts=parts,script=script)
+    if 9 <= len(script.split()) <= {"sketch":72,"quick":38,"example":65,"dialogue":85}[fmt]:
+        return dict(data,format=fmt,target_seconds=RANGES[fmt],parts=parts,script=script,**extra)
 
 
 def query(model,system,data):
